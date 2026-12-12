@@ -5,7 +5,7 @@
 /* ---------- 状態 ---------- */
 const G={state:'title',money:0,balls:[],holds:[],spin:null,jp:null,rush:0,jpN:0,spins:0,sinceHit:0,
   flash:0,flashC:'#fff',shake:0,push:false,banner:null,parts:[],warps:[],lastFire:-9,time:0,
-  prev:[2,4,7],prevRedSeven:false,overT:0,maxMoney:0,gap:0,hf:0,snd:true,vib:true,startT:0,debug:false,playT:0,
+  prev:[2,4,7],prevRedSeven:false,overT:0,maxMoney:0,gap:0,hf:0,snd:true,vib:true,startT:0,debug:false,playT:0,timeLimit:TIME_LIMIT,
   chain:0,rushHit:false,disp:0,pops:[],rainbow:0,gainAcc:0,gainT:0};
 const DBG={paused:false,speed:1,reopenAfterDemo:false};
 let best=0;try{best=+localStorage.getItem('otoshidama-final-money-best')||0}catch(e){}
@@ -32,17 +32,48 @@ vbB.onclick=()=>{G.vib=!G.vib;vbB.setAttribute('aria-pressed',G.vib);vib(30)};
 /* ---------- ゲームの開始・終了 ---------- */
 const nickIn=$('#nick');
 try{nickIn.value=localStorage.getItem('otoshidama-name')||''}catch(e){}
-function newGame(){
+const timeMinutes=$('#timeMinutes'),timeSeconds=$('#timeSeconds');
+let selectedTimeLimit=TIME_LIMIT;
+try{const saved=Number(localStorage.getItem('otoshidama-time-limit'));
+  if(Number.isInteger(saved)&&saved>=1&&saved<=MAX_TIME_LIMIT)selectedTimeLimit=saved}catch(e){}
+function parseTimeLimit(minutes,seconds){
+  if(String(minutes).trim()===''||String(seconds).trim()==='')return null;
+  const m=Number(minutes),s=Number(seconds),total=m*60+s;
+  return Number.isInteger(m)&&Number.isInteger(s)&&m>=0&&s>=0&&s<60&&total>=1&&total<=MAX_TIME_LIMIT?total:null;
+}
+const timeText=seconds=>Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+function updateTimeSettings(){
+  const seconds=parseTimeLimit(timeMinutes.value,timeSeconds.value),valid=seconds!==null;
+  $('#pochi').disabled=!valid;
+  const hint=$('#timeLimitHint');
+  hint.textContent=valid?'1秒〜60分で設定できます':'1秒〜60分の範囲で、分・秒を整数で入力してください';
+  hint.classList.toggle('invalid',!valid);
+  timeMinutes.setAttribute('aria-invalid',!valid);timeSeconds.setAttribute('aria-invalid',!valid);
+  if(!valid)return false;
+  selectedTimeLimit=seconds;
+  const m=Math.floor(seconds/60),s=seconds%60;
+  $('#timeLimitLabel').textContent=(m?m+'分':'')+(s?s+'秒':'');
+  if(G.state==='title'){G.timeLimit=seconds;$('#calLeft').textContent='残り'+timeText(seconds)}
+  try{localStorage.setItem('otoshidama-time-limit',seconds)}catch(e){}
+  return true;
+}
+timeMinutes.value=String(Math.floor(selectedTimeLimit/60));timeSeconds.value=String(selectedTimeLimit%60);
+for(const input of [timeMinutes,timeSeconds])input.addEventListener('input',updateTimeSettings);
+updateTimeSettings();
+function newGame(timeLimit=selectedTimeLimit){
   S.stopBlackout();S.stopMatch();S.stopPreview();S.stopFanDrop();S.stopBgm();
   G.name=cleanName(nickIn.value);try{localStorage.setItem('otoshidama-name',nickIn.value.trim())}catch(e){}
-  Object.assign(G,{state:'play',money:START_MONEY,balls:[],holds:[],spin:null,jp:null,rush:0,jpN:0,spins:0,sinceHit:0,push:false,banner:null,parts:[],warps:[],overT:0,maxMoney:START_MONEY,gap:0,startT:G.time,chain:0,rushHit:false,disp:START_MONEY,pops:[],rainbow:0,gainAcc:0,gainT:0,debug:false,playT:0});
+  Object.assign(G,{state:'play',money:START_MONEY,balls:[],holds:[],spin:null,jp:null,rush:0,jpN:0,spins:0,sinceHit:0,push:false,banner:null,parts:[],warps:[],overT:0,maxMoney:START_MONEY,gap:0,startT:G.time,chain:0,rushHit:false,disp:START_MONEY,pops:[],rainbow:0,gainAcc:0,gainT:0,debug:false,playT:0,timeLimit});
   Object.assign(DBG,{paused:false,speed:1,reopenAfterDemo:false});S.previewSpeed(1);fireSrc.clear();
   Object.assign(G,{prev:[2,4,7],prevRedSeven:false,flash:0,shake:0,hf:0,lastFire:-9});
   $('#over').hidden=true;$('#title').hidden=true;RK.start(G.name)}
 const pochi=$('#pochi');let opening=false;
-pochi.addEventListener('click',()=>{if(opening)return;opening=true;S.init();pochi.classList.add('open');S.gold();vib(60);
-  setTimeout(()=>{newGame();banner('お年玉 ¥5,000 GET!','#ffd700');burst(50);opening=false;pochi.classList.remove('open')},1300)});
+pochi.addEventListener('click',()=>{if(opening||!updateTimeSettings())return;
+  const timeLimit=selectedTimeLimit;opening=true;timeMinutes.disabled=timeSeconds.disabled=true;S.init();pochi.classList.add('open');S.gold();vib(60);
+  setTimeout(()=>{newGame(timeLimit);banner('お年玉 ¥5,000 GET!','#ffd700');burst(50);opening=false;timeMinutes.disabled=timeSeconds.disabled=false;pochi.classList.remove('open')},1300)});
 $('#again').onclick=()=>{S.init();newGame();banner('お年玉 ¥5,000 GET!','#ffd700');burst(50);S.gold()};
+$('#changeTime').onclick=()=>{Object.assign(G,{state:'title',playT:0,spin:null,jp:null,holds:[],balls:[],warps:[],push:false});fireSrc.clear();
+  $('#over').hidden=true;$('#title').hidden=false;updateTimeSettings();timeMinutes.focus()};
 // kind: 'broke'(所持金ゼロ) | 'cash'(精算) | 'time'(三が日が終わった)
 async function gameOver(kind='broke'){
   S.stopBlackout();S.stopMatch();S.stopPreview();S.stopFanDrop();S.stopBgm();
@@ -87,15 +118,15 @@ function moneyPop(n){
 /* ---------- 三が日の時計 ---------- */
 // プレイ経過秒を、元日0:00から1月3日24:00までの暦に置き換える
 function calendar(t){
-  const k=Math.min(1,Math.max(0,t/TIME_LIMIT)),day=Math.min(DAYS.length-1,k*DAYS.length|0),
+  const k=Math.min(1,Math.max(0,t/G.timeLimit)),day=Math.min(DAYS.length-1,k*DAYS.length|0),
     min=k>=1?24*60:Math.floor((k*DAYS.length-day)*24*60);
-  return{k,i:day,day:DAYS[day],clock:(min/60|0)+':'+String(min%60).padStart(2,'0'),left:Math.max(0,Math.ceil(TIME_LIMIT-t))};
+  return{k,i:day,day:DAYS[day],clock:(min/60|0)+':'+String(min%60).padStart(2,'0'),left:Math.max(0,Math.ceil(G.timeLimit-t))};
 }
 // 通常プレイ中だけ時間が進む（デバッグ中・精算確認中・ランキング表示中は止まる）
 function tickClock(dt){
   if(G.state!=='play'||G.debug)return;
   const before=calendar(G.playT).i;G.playT+=dt;const c=calendar(G.playT);
-  if(G.playT>=TIME_LIMIT){gameOver('time');return}
+  if(G.playT>=G.timeLimit){gameOver('time');return}
   if(c.i!==before){banner(c.day==='1月3日'?'1月3日 最終日！':c.day+' になりました','#ffd700');S.gold();vib(40)}
 }
 
@@ -132,7 +163,7 @@ function hud(){
   setT('#money',yen(G.disp));
   const d=G.state==='title'?0:G.money-START_MONEY;setT('#diff','収支 '+(d>0?'+':d<0?'−':'±')+Math.abs(d).toLocaleString('ja-JP'));
   const dc=d>0?'up':d<0?'dn':'';if(hudC.dc!==dc){hudC.dc=dc;$('#diff').className=dc}
-  const c=calendar(G.playT);setT('#calDay',c.day);setT('#calClock',c.clock);setT('#calLeft',G.debug?'テスト中':'残り'+c.left+'秒');
+  const c=calendar(G.playT);setT('#calDay',c.day);setT('#calClock',c.clock);setT('#calLeft',G.debug?'テスト中':'残り'+timeText(c.left));
   const cw=(c.k*100).toFixed(1)+'%';if(hudC.cw!==cw){hudC.cw=cw;$('#calFill').style.width=cw}
   const hurry=G.state==='play'&&!G.debug&&c.left<=10;if(hudC.hurry!==hurry){hudC.hurry=hurry;$('#cal').classList.toggle('hurry',hurry)}
   setT('#jpn',G.jpN+'回');setT('#spn',(G.debug?'テスト中 / ':'')+(G.rush>0?'RUSH 残り'+G.rush:'回転 '+G.sinceHit));

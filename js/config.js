@@ -16,8 +16,8 @@ const COST=4,HESO_PAY=12,POCK_PAY=20,ATT_PAY=60,START_MONEY=5000;
 const P_N=1/45,P_R=1/10,RUSH_N=10,ATT_MAX=8;
 /* テンポ：SPEEDは玉の動きの速さ(軌道は同じ)、FIRE_GAPは発射間隔(秒)、RAIL_MAXは同時に発射レール上にいられる玉の数 */
 const SPEED=1.35,FIRE_GAP=.13,RAIL_MAX=4;
-/* 制限時間(秒)。見た目上は元日0:00〜1月3日24:00の三が日が過ぎる（1日=TIME_LIMIT/3秒） */
-const TIME_LIMIT=60,DAYS=['元日','1月2日','1月3日'];
+/* 制限時間の初期値(秒)。開始画面で変更でき、設定時間で三が日が過ぎる。 */
+const TIME_LIMIT=180,MAX_TIME_LIMIT=3600,DAYS=['元日','1月2日','1月3日'];
 const NEXT_PREVIEWS = {
   weak: {title: '獅子舞、来日', onWin: .20, onMiss: .009},
   strong: {title: '獅子舞の戰い', onWin: .35, onMiss: .0025}
